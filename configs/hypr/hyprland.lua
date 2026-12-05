@@ -7,7 +7,8 @@ hl.monitor({
     position = "0x0",
     scale = 1,
     transform = 0,
-    cm = "srgb"
+    bitdepth = 10,
+    -- cm = "wide"
 })
 
 hl.monitor({

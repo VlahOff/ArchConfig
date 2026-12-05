@@ -164,6 +164,85 @@
               }
             }
           ]
+        },
+        "qwen4-35b-a3b-iq2": {
+          "name": "Qwen4 35B A3B - UD-IQ2_S",
+          "limit": {
+            "context": 131072,
+            "output": 16000
+          },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "compatibility": {
+            "reasoningField": "reasoning_content"
+          },
+          "settings": {
+            "reasoningEffort": "high"
+          },
+          "body": {
+            "reasoning_effort": "high",
+            "chat_template_kwargs": {
+              "enable_thinking": true
+            }
+          },
+          "variants": [
+            {
+              "id": "off",
+              "settings": {
+                "reasoningEffort": "none"
+              },
+              "body": {
+                "reasoning_effort": "off",
+                "chat_template_kwargs": {
+                  "enable_thinking": false
+                }
+              }
+            },
+            {
+              "id": "low",
+              "settings": {
+                "reasoningEffort": "low"
+              },
+              "body": {
+                "reasoning_effort": "low",
+                "chat_template_kwargs": {
+                  "enable_thinking": true
+                }
+              }
+            },
+            {
+              "id": "high",
+              "settings": {
+                "reasoningEffort": "high"
+              },
+              "body": {
+                "reasoning_effort": "high",
+                "chat_template_kwargs": {
+                  "enable_thinking": true
+                }
+              }
+            },
+            {
+              "id": "xhigh",
+              "settings": {
+                "reasoningEffort": "xhigh"
+              },
+              "body": {
+                "reasoning_effort": "xhigh",
+                "chat_template_kwargs": {
+                  "enable_thinking": true
+                }
+              }
+            }
+          ]
         }
       }
     }
