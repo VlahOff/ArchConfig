@@ -1,7 +1,7 @@
 {
   "$schema": "https://opencode.ai/config.json",
   // Default local model
-  "model": "local-llamacpp/swift-1.5-qwen3.8-27b",
+  "model": "local-llamacpp/qwen4-35b-a3b-iq2",
   "default_agent": "developer",
   "agents": {
     "build": {
