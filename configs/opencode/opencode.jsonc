@@ -1,8 +1,10 @@
 {
   "$schema": "https://opencode.ai/config.json",
+
   // Default local model
   "model": "local-llamacpp/qwen4-35b-a3b-iq2",
   "default_agent": "developer",
+
   "agents": {
     "build": {
       "disabled": true
@@ -11,6 +13,7 @@
       "disabled": true
     }
   },
+
   // Subagent nesting and local-only provider policy
   "experimental": {
     "subagent_depth": 1,
@@ -27,6 +30,7 @@
       }
     ]
   },
+
   // MCP servers
   "mcp": {
     "servers": {
@@ -47,6 +51,7 @@
           "execution": 30000
         }
       },
+
       "playwright": {
         "type": "local",
         "command": [
@@ -67,25 +72,42 @@
       }
     }
   },
+
   // Local llama.cpp provider
   "providers": {
     "local-llamacpp": {
       "package": "aisdk:@ai-sdk/openai-compatible",
       "name": "llama.cpp",
+
       "settings": {
         "baseURL": "http://192.168.1.169:8080/v1"
       },
+
       "models": {
+
+        // Qwen3.6 35B A3B
         "qwen3.6-35b-a3b": {
           "name": "Qwen3.6 35B A3B",
           "limit": {
             "context": 131072,
             "output": 16000
           },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
           "compatibility": {
             "reasoningField": "reasoning_content"
           }
         },
+
+        // Swift 1.5 Qwen3.8 27B
         "swift-1.5-qwen3.8-27b": {
           "name": "Qwen3.8 27B - Swift 1.5",
           "limit": {
@@ -165,11 +187,175 @@
             }
           ]
         },
+
+        // Unsloth Qwen4 35B A3B - UD-IQ2_S
         "qwen4-35b-a3b-iq2": {
-          "name": "Qwen4 35B A3B - UD-IQ2_S",
+          "name": "Qwen4 35B A3B - Unsloth UD-IQ2_S",
           "limit": {
             "context": 131072,
-            "output": 16000
+            "output": 32768
+          },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "compatibility": {
+            "reasoningField": "reasoning_content"
+          },
+          "settings": {
+            "reasoningEffort": "high"
+          },
+          "body": {
+            "reasoning_effort": "high",
+            "chat_template_kwargs": {
+              "enable_thinking": true
+            }
+          },
+          "variants": [
+            {
+              "id": "off",
+              "settings": {
+                "reasoningEffort": "none"
+              },
+              "body": {
+                "reasoning_effort": "off",
+                "chat_template_kwargs": {
+                  "enable_thinking": false
+                }
+              }
+            },
+            {
+              "id": "low",
+              "settings": {
+                "reasoningEffort": "low"
+              },
+              "body": {
+                "reasoning_effort": "low",
+                "chat_template_kwargs": {
+                  "enable_thinking": true
+                }
+              }
+            },
+            {
+              "id": "high",
+              "settings": {
+                "reasoningEffort": "high"
+              },
+              "body": {
+                "reasoning_effort": "high",
+                "chat_template_kwargs": {
+                  "enable_thinking": true
+                }
+              }
+            },
+            {
+              "id": "xhigh",
+              "settings": {
+                "reasoningEffort": "xhigh"
+              },
+              "body": {
+                "reasoning_effort": "xhigh",
+                "chat_template_kwargs": {
+                  "enable_thinking": true
+                }
+              }
+            }
+          ]
+        },
+
+        // Swift Qwen4 35B A3B - GSQ-RCO Q2_K_XL
+        "swift-qwen4-35b-a3b-q2": {
+          "name": "Qwen4 35B A3B - Swift GSQ-RCO Q2_K_XL",
+          "limit": {
+            "context": 131072,
+            "output": 32768
+          },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "compatibility": {
+            "reasoningField": "reasoning_content"
+          },
+          "settings": {
+            "reasoningEffort": "high"
+          },
+          "body": {
+            "reasoning_effort": "high",
+            "chat_template_kwargs": {
+              "enable_thinking": true
+            }
+          },
+          "variants": [
+            {
+              "id": "off",
+              "settings": {
+                "reasoningEffort": "none"
+              },
+              "body": {
+                "reasoning_effort": "off",
+                "chat_template_kwargs": {
+                  "enable_thinking": false
+                }
+              }
+            },
+            {
+              "id": "low",
+              "settings": {
+                "reasoningEffort": "low"
+              },
+              "body": {
+                "reasoning_effort": "low",
+                "chat_template_kwargs": {
+                  "enable_thinking": true
+                }
+              }
+            },
+            {
+              "id": "high",
+              "settings": {
+                "reasoningEffort": "high"
+              },
+              "body": {
+                "reasoning_effort": "high",
+                "chat_template_kwargs": {
+                  "enable_thinking": true
+                }
+              }
+            },
+            {
+              "id": "xhigh",
+              "settings": {
+                "reasoningEffort": "xhigh"
+              },
+              "body": {
+                "reasoning_effort": "xhigh",
+                "chat_template_kwargs": {
+                  "enable_thinking": true
+                }
+              }
+            }
+          ]
+        },
+
+        // ISTA Qwen4 35B A3B - GSQ-RCO IQ3_XXS
+        "ista-qwen4-35b-a3b-iq3xxs": {
+          "name": "Qwen4 35B A3B - ISTA GSQ-RCO IQ3_XXS",
+          "limit": {
+            "context": 131072,
+            "output": 32768
           },
           "capabilities": {
             "tools": true,

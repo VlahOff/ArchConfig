@@ -783,6 +783,7 @@ stage_packages() {
 
 	# Repo packages
 	local -a repo_pkgs=(
+		aria2
 		base-devel
 		bind
 		bleachbit
@@ -806,8 +807,8 @@ stage_packages() {
 		fastfetch
 		file-roller
 		flatpak
-		fuse2
 		fontconfig
+		fuse2
 		gamemode
 		gamescope
 		ggml-vulkan
@@ -840,6 +841,7 @@ stage_packages() {
 		mesa-demos
 		ncdu
 		nemo
+		nemo-fuse-actions
 		neovim
 		network-manager-applet
 		networkmanager
@@ -847,8 +849,10 @@ stage_packages() {
 		nvme-cli
 		openssh
 		otf-font-awesome
+		pacman-contrib
 		powertop
 		python-pip
+		python-pipx
 		qemu-full
 		reflector
 		ripgrep
@@ -866,6 +870,7 @@ stage_packages() {
 		timeshift
 		tldr
 		tmux
+		tree
 		ttf-fira-code
 		ttf-firacode-nerd
 		ttf-jetbrains-mono
@@ -893,6 +898,9 @@ stage_packages() {
 	local -a amd_monitoring_pkgs=(
 		amdsmi
 		rocm-smi-lib
+		vulkan-radeon
+		xf86-video-amdgpu
+		xf86-video-ati
 	)
 
 	pacman_install_existing_only "${repo_pkgs[@]}"
@@ -953,11 +961,12 @@ stage_aur() {
 	install_yay_if_missing
 
 	local -a aur_pkgs=(
+		antigravity
 		brave-bin
-		visual-studio-code-bin
-		clipman
-		wlogout
 		chatgpt-desktop
+		clipman
+		visual-studio-code-bin
+		wlogout
 	)
 
 	yay -Syu --needed "${aur_pkgs[@]}"
