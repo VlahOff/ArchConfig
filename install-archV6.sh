@@ -775,15 +775,14 @@ stage_packages() {
 		gnome-weather
 		epiphany
 		gnome-software
+		gnome-calendar
+		loupe
 	)
 
 	pacman_remove_installed_only "${remove_pkgs[@]}"
 
 	# Repo packages
 	local -a repo_pkgs=(
-		aria2
-		baobab
-		base
 		base-devel
 		bind
 		bleachbit
@@ -803,62 +802,22 @@ stage_packages() {
 		dnsmasq
 		docker
 		docker-compose
-		dunst
 		edk2-ovmf
-		efibootmgr
-		ex-vi-compat
 		fastfetch
 		file-roller
 		flatpak
-		fontconfig
 		fuse2
+		fontconfig
 		gamemode
 		gamescope
-		gdm
 		ggml-vulkan
 		git
 		github-cli
-		gnome-backgrounds
-		gnome-calculator
-		gnome-calendar
-		gnome-characters
-		gnome-clocks
-		gnome-color-manager
-		gnome-console
-		gnome-control-center
-		gnome-disk-utility
-		gnome-font-viewer
-		gnome-keyring
-		gnome-logs
-		gnome-menus
-		gnome-remote-desktop
-		gnome-session
-		gnome-settings-daemon
-		gnome-shell
-		gnome-system-monitor
-		gnome-text-editor
 		gnome-themes-extra
-		gnome-tour
 		gnome-tweaks
-		gnome-user-docs
-		gnome-user-share
 		goverlay
 		gparted
-		gpu-screen-recorder-ui
-		grilo-plugins
 		grim
-		grub
-		gst-plugin-pipewire
-		gvfs
-		gvfs-afc
-		gvfs-dnssd
-		gvfs-goa
-		gvfs-gphoto2
-		gvfs-mtp
-		gvfs-nfs
-		gvfs-onedrive
-		gvfs-smb
-		gvfs-wsdd
 		hplip
 		htop
 		hypridle
@@ -869,70 +828,44 @@ stage_packages() {
 		hyprpolkitagent
 		inxi
 		iptables
-		iwd
 		jq
 		kitty
-		libpulse
 		libvirt
-		linux-firmware
 		llama-cpp
-		loupe
 		lxappearance
 		mako
-		malcontent
 		man-db
 		man-pages
 		mangohud
 		mesa-demos
-		nano
-		nautilus
 		ncdu
 		nemo
 		neovim
 		network-manager-applet
 		networkmanager
-		ninja
 		noto-fonts-cjk
 		nvme-cli
 		openssh
-		orca
 		otf-font-awesome
-		pacman-contrib
-		papers
-		pipewire
-		pipewire-alsa
-		pipewire-jack
-		pipewire-pulse
-		polkit-gnome
 		powertop
 		python-pip
-		python-pipx
 		qemu-full
-		qt5-wayland
-		qt6-wayland
 		reflector
 		ripgrep
 		rofi
-		rygel
 		samba
 		shfmt
-		simple-scan
 		slurp
-		smartmontools
 		solaar
 		spirv-headers
 		sqlite
 		steam
-		sudo
-		sushi
 		swtpm
-		tecla
 		tesseract
 		tesseract-data-bul
 		timeshift
 		tldr
 		tmux
-		tree
 		ttf-fira-code
 		ttf-firacode-nerd
 		ttf-jetbrains-mono
@@ -941,57 +874,35 @@ stage_packages() {
 		ufw
 		unrar
 		util-linux
-		uwsm
 		v4l-utils
-		vim
+		vi
 		virt-manager
 		virt-viewer
-		vulkan-headers
+		vulkan-radeon
 		vulkan-tools
 		waybar
-		wget
 		wine
-		wireless_tools
-		wireplumber
 		wl-clipboard
 		wlr-randr
 		woff2-font-awesome
-		wofi
-		wpa_supplicant
-		xdg-desktop-portal-gnome
 		xdg-desktop-portal-hyprland
-		xdg-user-dirs-gtk
-		xdg-utils
-		xorg-server
 		xorg-xhost
-		xorg-xinit
-		yelp
-		zram-generator
 		zsh
 	)
 
-	local -a amd_gpu_pkgs=(
+	local -a amd_monitoring_pkgs=(
 		amdsmi
 		rocm-smi-lib
-		vulkan-radeon
-		xf86-video-amdgpu
-		xf86-video-ati
 	)
 
 	pacman_install_existing_only "${repo_pkgs[@]}"
-
-	# Install CPU-specific microcode only on AMD systems; keep existing kernel choices.
-	if grep -Eq '^vendor_id[[:space:]]*:[[:space:]]*AuthenticAMD' /proc/cpuinfo; then
-		pacman_install_existing_only amd-ucode
-	fi
-
 	install_kernel_headers
 
-	if prompt_yes_no "Do you want to install AMD GPU drivers and monitoring tools"; then
-		echo "Installing AMD GPU drivers and monitoring tools..."
-		pacman_install_existing_only "${amd_gpu_pkgs[@]}"
+	if prompt_yes_no "Do you want to install AMD GPU monitoring tools"; then
+		echo "Installing AMD GPU monitoring tools..."
+		pacman_install_existing_only "${amd_monitoring_pkgs[@]}"
 	else
-		echo "Skipping AMD GPU drivers and monitoring tools."
+		echo "Skipping AMD GPU monitoring tools."
 	fi
 }
 
@@ -1042,7 +953,6 @@ stage_aur() {
 	install_yay_if_missing
 
 	local -a aur_pkgs=(
-		antigravity
 		brave-bin
 		visual-studio-code-bin
 		clipman
@@ -1068,6 +978,7 @@ stage_flatpak() {
 		org.videolan.VLC
 		org.pulseaudio.pavucontrol
 		io.github.flattool.Warehouse
+		org.flathub.flatpak-external-data-checker
 		org.gtk.Gtk3theme.Adwaita-dark
 		org.localsend.localsend_app
 	)
@@ -1087,7 +998,7 @@ stage_flatpak() {
 		com.mongodb.Compass
 		org.onlyoffice.desktopeditors
 		com.github.PintaProject.Pinta
-		com.vysp3r.ProtonPlus
+		net.davidotek.pupgui2
 		com.rustdesk.RustDesk
 		com.spotify.Client
 		com.transmissionbt.Transmission
