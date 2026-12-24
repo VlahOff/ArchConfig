@@ -19,11 +19,11 @@ trap 'report_error "$?" "$LINENO" "$BASH_COMMAND"' ERR
 # The script uses sudo only where needed.
 if [[ "$EUID" -eq 0 ]]; then
 	echo "❌ Run this script as your normal user, not with sudo."
-	echo "Example: ./install.sh"
+	echo "Example: ./install-archV6.sh"
 	exit 1
 fi
 
-ORIGINAL_USER="$USER"
+ORIGINAL_USER="$(id -un)"
 USER_HOME="$(getent passwd "$ORIGINAL_USER" | cut -d: -f6)"
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 
@@ -65,7 +65,7 @@ configure_grub() {
 	local grub_defaults="${1:-/etc/default/grub}"
 	local grub_config="${2:-/boot/grub/grub.cfg}"
 
-	if [[ ! -f "$grub_defaults" || ! -d "$(dirname -- "$grub_config")" ]]; then
+	if ! sudo test -f "$grub_defaults" || ! sudo test -d "$(dirname -- "$grub_config")"; then
 		echo "No existing GRUB installation found; skipping GRUB settings."
 		return 0
 	fi
@@ -75,10 +75,11 @@ configure_grub() {
 	fi
 
 	# Follow configuration symlinks rather than replacing the links themselves.
-	grub_defaults="$(readlink -f -- "$grub_defaults")"
-	grub_config="$(readlink -f -- "$grub_config")"
+	grub_defaults="$(sudo readlink -f -- "$grub_defaults")"
+	grub_config="$(sudo readlink -f -- "$grub_config")"
 	(
-		local tmp candidate="" defaults_backup config_backup="" exit_code
+		local tmp candidate="" defaults_backup="" config_backup="" exit_code
+		local defaults_changed=1 config_exists=0
 		tmp="$(mktemp)"
 		trap 'rm -f -- "$tmp"; if [[ -n "$candidate" ]]; then sudo rm -f -- "$candidate"; fi' EXIT
 
@@ -92,16 +93,22 @@ configure_grub() {
         values["GRUB_DISABLE_BOOTNEXT"] = "true"
       }
       {
+        is_comment = ($0 ~ /^[[:space:]]*#/)
         assignment = $0
         sub(/^[[:space:]]*#?[[:space:]]*/, "", assignment)
         sub(/^export[[:space:]]+/, "", assignment)
         key = assignment
-        sub(/[[:space:]]*=.*/, "", key)
-        if (key in values && assignment ~ /^[A-Z_]+[[:space:]]*=/) {
+        sub(/=.*/, "", key)
+        if (key in values && assignment ~ /^[A-Z_]+=/) {
           value = assignment
-          sub(/^[^=]*=[[:space:]]*/, "", value)
-          # Refuse compound shell statements rather than discarding user code.
+          sub(/^[^=]*=/, "", value)
           if (value !~ /^("[^"]*"|\047[^\047]*\047|[[:alnum:]_.+-]*)[[:space:]]*(#.*)?$/) {
+            if (is_comment) {
+              # Leave descriptive comments containing KEY=... prose intact.
+              print
+              next
+            }
+            # Refuse compound shell statements rather than discarding user code.
             print "Unsupported compound assignment for " key "; leaving GRUB files unchanged." > "/dev/stderr"
             invalid = 1
             next
@@ -119,30 +126,49 @@ configure_grub() {
           if (!written[keys[i]]) print keys[i] "=" values[keys[i]]
         }
       }
-    ' "$grub_defaults" >"$tmp"
-		sh -n "$tmp"
-		defaults_backup="$(sudo mktemp "${grub_defaults}.pre-archconfig-v6.XXXXXX")"
-		sudo cp -p -- "$grub_defaults" "$defaults_backup"
-		echo "Backed up GRUB defaults to $defaults_backup."
-		if [[ -f "$grub_config" ]]; then
+    ' "$grub_defaults" >"$tmp" || return "$?"
+		sh -n "$tmp" || return "$?"
+
+		if sudo cmp -s -- "$grub_defaults" "$tmp"; then
+			defaults_changed=0
+		fi
+		if sudo test -f "$grub_config"; then
+			config_exists=1
+		fi
+		if ((defaults_changed == 0 && config_exists == 1)); then
+			echo "GRUB settings are already configured."
+			return 0
+		fi
+
+		if ((defaults_changed)); then
+			defaults_backup="$(sudo mktemp "${grub_defaults}.pre-archconfig-v6.XXXXXX")"
+			sudo cp -p -- "$grub_defaults" "$defaults_backup"
+			echo "Backed up GRUB defaults to $defaults_backup."
+		fi
+		if ((config_exists)); then
 			config_backup="$(sudo mktemp "${grub_config}.pre-archconfig-v6.XXXXXX")"
-			sudo cp -p -- "$grub_config" "$config_backup"
+			# Avoid preserving POSIX ownership/mode in case /boot is FAT32/vfat.
+			sudo cp --no-preserve=ownership,mode -- "$grub_config" "$config_backup"
 			echo "Backed up the GRUB menu to $config_backup."
 		fi
 
-		candidate="$(sudo mktemp "${grub_defaults}.v6.XXXXXX")"
-		sudo cp -p -- "$grub_defaults" "$candidate"
-		sudo tee "$candidate" <"$tmp" >/dev/null
-		sudo mv -- "$candidate" "$grub_defaults"
-		candidate=""
+		if ((defaults_changed)); then
+			candidate="$(sudo mktemp "${grub_defaults}.v6.XXXXXX")"
+			sudo cp -p -- "$grub_defaults" "$candidate"
+			sudo tee "$candidate" <"$tmp" >/dev/null
+			sudo mv -- "$candidate" "$grub_defaults"
+			candidate=""
+		fi
 
 		if sudo grub-mkconfig -o "$grub_config"; then
 			echo "Configured saved GRUB selection, a 5-second menu, and GRUB_DISABLE_BOOTNEXT=true."
 		else
 			exit_code="$?"
-			sudo cp -p -- "$defaults_backup" "$grub_defaults"
+			if [[ -n "$defaults_backup" ]]; then
+				sudo cp -p -- "$defaults_backup" "$grub_defaults"
+			fi
 			if [[ -n "$config_backup" ]]; then
-				sudo cp -p -- "$config_backup" "$grub_config"
+				sudo cp --no-preserve=ownership,mode -- "$config_backup" "$grub_config"
 			else
 				sudo rm -f -- "$grub_config"
 			fi
@@ -266,9 +292,29 @@ pacman_install_existing_only() {
 	local -a pkgs=("$@")
 	local -a install=()
 	local -a missing=()
+	local -A repo_entries=()
+	local entry p
+
+	if ((${#pkgs[@]} == 0)); then
+		return 0
+	fi
+
+	while IFS= read -r entry; do
+		if [[ -n "$entry" ]]; then
+			repo_entries["$entry"]=1
+		fi
+	done < <(
+		pacman -Slq 2>/dev/null || true
+		pacman -Sgq 2>/dev/null || true
+	)
+
+	if ((${#repo_entries[@]} == 0)); then
+		echo "❌ Pacman sync databases are empty or unavailable. Run --from system first." >&2
+		return 1
+	fi
 
 	for p in "${pkgs[@]}"; do
-		if pacman -Si "$p" >/dev/null 2>&1; then
+		if [[ -n "${repo_entries[$p]+x}" ]]; then
 			install+=("$p")
 		else
 			missing+=("$p")
@@ -318,8 +364,8 @@ install_yay_if_missing() {
 	(
 		trap 'rm -rf -- "$tmpdir"' EXIT
 
-		git clone https://aur.archlinux.org/yay.git "$tmpdir/yay"
-		cd "$tmpdir/yay"
+		git clone https://aur.archlinux.org/yay-bin.git "$tmpdir/yay-bin"
+		cd "$tmpdir/yay-bin"
 		makepkg -si
 	)
 }
@@ -328,30 +374,13 @@ install_oh_my_zsh() {
 	local oh_my_zsh_dir="$USER_HOME/.oh-my-zsh"
 	local zshrc="$USER_HOME/.zshrc"
 
-	if [[ -d "$oh_my_zsh_dir/.git" ]]; then
-		echo "Oh My Zsh is already installed."
-	elif [[ -e "$oh_my_zsh_dir" ]]; then
-		echo "❌ $oh_my_zsh_dir exists but is not an Oh My Zsh Git checkout."
-		return 1
-	else
-		echo "Installing Oh My Zsh..."
-
-		(
-			local installer
-			installer="$(mktemp)"
-			trap 'rm -f -- "$installer"' EXIT
-
-			curl -fsSL \
-				https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh \
-				-o "$installer"
-			RUNZSH=no CHSH=no KEEP_ZSHRC=yes ZSH="$oh_my_zsh_dir" \
-				sh "$installer" --unattended --keep-zshrc
-		)
-	fi
+	install_git_repo_if_missing \
+		https://github.com/ohmyzsh/ohmyzsh.git \
+		"$oh_my_zsh_dir"
 
 	if [[ ! -f "$zshrc" ]]; then
 		if [[ ! -f "$oh_my_zsh_dir/templates/zshrc.zsh-template" ]]; then
-			echo "❌ Oh My Zsh did not create $zshrc and its template is missing."
+			echo "❌ Oh My Zsh template is missing: $oh_my_zsh_dir/templates/zshrc.zsh-template"
 			return 1
 		fi
 
@@ -495,7 +524,8 @@ ensure_nvm_zshrc_lines() {
 	done
 
 	if ((${#missing_lines[@]})); then
-		printf '\n%s\n' "${missing_lines[@]}" >>"$zshrc"
+		printf '\n' >>"$zshrc"
+		printf '%s\n' "${missing_lines[@]}" >>"$zshrc"
 	fi
 }
 
@@ -513,7 +543,7 @@ install_nvm_node_and_global_tools() {
 
 	if [[ -s "$nvm_dir/nvm.sh" ]]; then
 		echo "NVM is already installed."
-	elif [[ -e "$nvm_dir" ]]; then
+	elif [[ -e "$nvm_dir" || -L "$nvm_dir" ]]; then
 		echo "❌ $nvm_dir exists but does not contain nvm.sh."
 		return 1
 	else
@@ -534,16 +564,23 @@ install_nvm_node_and_global_tools() {
 
 	ensure_nvm_zshrc_lines
 
-	export NVM_DIR="$nvm_dir"
-	# shellcheck disable=SC1091
-	. "$NVM_DIR/nvm.sh"
+	(
+		# nvm.sh is designed for interactive shells and is not safe under strict mode.
+		trap - ERR
+		set +Eeuo pipefail
 
-	echo "Installing the latest Node.js LTS release..."
-	nvm install --lts
-	nvm alias default 'lts/*'
+		export NVM_DIR="$nvm_dir"
+		# shellcheck disable=SC1091
+		. "$NVM_DIR/nvm.sh" --no-use || exit "$?"
 
-	echo "Installing global npm tools: ${npm_global_tools[*]}"
-	npm install --global "${npm_global_tools[@]}"
+		echo "Installing the latest Node.js LTS release..."
+		nvm install --lts || exit "$?"
+		nvm alias default 'lts/*' || exit "$?"
+		nvm use 'lts/*' || exit "$?"
+
+		echo "Installing global npm tools: ${npm_global_tools[*]}"
+		npm install --global "${npm_global_tools[@]}" || exit "$?"
+	)
 }
 
 install_post_install_shell_tools() {
@@ -567,6 +604,7 @@ install_post_install_shell_tools() {
 
 install_user_files() {
 	local config_dir="$USER_HOME/.config"
+	local fonts_dir="${XDG_DATA_HOME:-$USER_HOME/.local/share}/fonts"
 	local config_src_dir
 	local item src dst
 	local -a config_items=(
@@ -583,12 +621,18 @@ install_user_files() {
 		wlogout
 	)
 
-	copy_dir_contents "$SCRIPT_DIR/.fonts" "$USER_HOME/.fonts"
+	copy_dir_contents "$SCRIPT_DIR/.fonts" "$fonts_dir"
+	rm -f -- "$fonts_dir/.uuid"
 	copy_dir_contents "$SCRIPT_DIR/.icons" "$USER_HOME/.icons"
 
-	for item in ".fonts" ".icons" "Code"; do
+	for item in ".icons" "Code"; do
 		mkdir -p "$USER_HOME/$item"
 	done
+	mkdir -p "$fonts_dir"
+
+	if need_cmd fc-cache; then
+		fc-cache -f
+	fi
 
 	mkdir -p "$config_dir"
 
@@ -657,21 +701,22 @@ install_github_appimage() {
 	local icon_url="$4"
 	local categories="$5"
 
-	local app_dir="$HOME/Applications"
-	local icon_dir="$HOME/.local/share/icons"
-	local desktop_dir="$HOME/.local/share/applications"
+	local app_dir="$USER_HOME/Applications"
+	local icon_dir="$USER_HOME/.local/share/icons"
+	local desktop_dir="$USER_HOME/.local/share/applications"
 
 	local target="$app_dir/$name.AppImage"
 	local icon="$icon_dir/$name.png"
 	local desktop="$desktop_dir/$name.desktop"
 
-	local release asset url digest tmp
+	local release asset url digest
 
 	mkdir -p "$app_dir" "$icon_dir" "$desktop_dir"
 
 	echo "Checking $name releases..."
 
 	release="$(curl -fsSL --retry 3 \
+		-H "Accept: application/vnd.github+json" \
 		"https://api.github.com/repos/$repo/releases/latest")"
 
 	asset="$(jq -er --arg re "$pattern" '
@@ -696,31 +741,38 @@ install_github_appimage() {
 		sha256sum --check --status; then
 		echo "$name is already up to date."
 	else
-		tmp="$(mktemp "$app_dir/.$name.XXXXXX")"
+		(
+			local tmp
+			tmp="$(mktemp "$app_dir/.$name.XXXXXX")"
+			trap 'rm -f -- "$tmp"' EXIT
 
-		if ! curl -fL --retry 3 "$url" -o "$tmp"; then
-			rm -f "$tmp"
-			return 1
-		fi
+			curl -fL --retry 3 "$url" -o "$tmp" || exit "$?"
 
-		if ! printf '%s  %s\n' "$digest" "$tmp" |
-			sha256sum --check --status; then
-			echo "Checksum verification failed: $name" >&2
-			rm -f "$tmp"
-			return 1
-		fi
+			if ! printf '%s  %s\n' "$digest" "$tmp" |
+				sha256sum --check --status; then
+				echo "Checksum verification failed: $name" >&2
+				exit 1
+			fi
 
-		chmod +x "$tmp"
-		mv -f "$tmp" "$target"
+			chmod +x "$tmp"
+			mv -f -- "$tmp" "$target"
+		)
 		echo "$name installed successfully."
 	fi
 
 	# Download the official application icon
 	if [[ ! -s "$icon" ]]; then
-		if ! curl -fL --retry 3 "$icon_url" -o "$icon"; then
-			rm -f "$icon"
-			echo "Could not download icon for $name."
-		fi
+		(
+			local icon_tmp
+			icon_tmp="$(mktemp "$icon_dir/.$name-icon.XXXXXX")"
+			trap 'rm -f -- "$icon_tmp"' EXIT
+
+			if curl -fL --retry 3 "$icon_url" -o "$icon_tmp" && [[ -s "$icon_tmp" ]]; then
+				mv -f -- "$icon_tmp" "$icon"
+			else
+				echo "Could not download icon for $name."
+			fi
+		)
 	fi
 
 	local icon_entry="$icon"
@@ -750,7 +802,7 @@ install_appimages() {
 	install_github_appimage \
 		"Joplin" \
 		"laurent22/joplin" \
-		'^Joplin-[0-9].*\.AppImage$' \
+		'^Joplin-[0-9]+\.[0-9]+\.[0-9]+\.AppImage$' \
 		"https://joplinapp.org/images/Icon512.png" \
 		"Office;Utility;"
 }
@@ -784,6 +836,8 @@ stage_packages() {
 	# Repo packages
 	local -a repo_pkgs=(
 		aria2
+		baobab
+		base
 		base-devel
 		bind
 		bleachbit
@@ -803,7 +857,10 @@ stage_packages() {
 		dnsmasq
 		docker
 		docker-compose
+		dunst
 		edk2-ovmf
+		efibootmgr
+		ex-vi-compat
 		fastfetch
 		file-roller
 		flatpak
@@ -811,14 +868,50 @@ stage_packages() {
 		fuse2
 		gamemode
 		gamescope
+		gdm
 		ggml-vulkan
 		git
 		github-cli
+		gnome-backgrounds
+		gnome-calculator
+		gnome-characters
+		gnome-clocks
+		gnome-color-manager
+		gnome-console
+		gnome-control-center
+		gnome-disk-utility
+		gnome-font-viewer
+		gnome-keyring
+		gnome-logs
+		gnome-menus
+		gnome-remote-desktop
+		gnome-session
+		gnome-settings-daemon
+		gnome-shell
+		gnome-system-monitor
+		gnome-text-editor
 		gnome-themes-extra
+		gnome-tour
 		gnome-tweaks
+		gnome-user-docs
+		gnome-user-share
 		goverlay
 		gparted
+		gpu-screen-recorder-ui
+		grilo-plugins
 		grim
+		grub
+		gst-plugin-pipewire
+		gvfs
+		gvfs-afc
+		gvfs-dnssd
+		gvfs-goa
+		gvfs-gphoto2
+		gvfs-mtp
+		gvfs-nfs
+		gvfs-onedrive
+		gvfs-smb
+		gvfs-wsdd
 		hplip
 		htop
 		hypridle
@@ -829,42 +922,67 @@ stage_packages() {
 		hyprpolkitagent
 		inxi
 		iptables
+		iwd
 		jq
 		kitty
+		libpulse
 		libvirt
+		linux
+		linux-firmware
+		linux-lts
 		llama-cpp
 		lxappearance
 		mako
+		malcontent
 		man-db
 		man-pages
 		mangohud
 		mesa-demos
+		nano
+		nautilus
 		ncdu
 		nemo
-		nemo-fuse-actions
 		neovim
 		network-manager-applet
 		networkmanager
+		ninja
 		noto-fonts-cjk
 		nvme-cli
 		openssh
+		orca
 		otf-font-awesome
 		pacman-contrib
+		papers
+		pipewire
+		pipewire-alsa
+		pipewire-jack
+		pipewire-pulse
+		playerctl
+		polkit-gnome
 		powertop
 		python-pip
 		python-pipx
 		qemu-full
+		qt5-wayland
+		qt6-wayland
 		reflector
 		ripgrep
 		rofi
+		rygel
 		samba
 		shfmt
+		simple-scan
 		slurp
+		smartmontools
 		solaar
 		spirv-headers
 		sqlite
 		steam
+		sudo
+		sushi
 		swtpm
+		sysstat
+		tecla
 		tesseract
 		tesseract-data-bul
 		timeshift
@@ -879,38 +997,50 @@ stage_packages() {
 		ufw
 		unrar
 		util-linux
+		uwsm
 		v4l-utils
-		vi
+		vim
 		virt-manager
 		virt-viewer
-		vulkan-radeon
+		vulkan-headers
 		vulkan-tools
 		waybar
+		wget
 		wine
+		wireless_tools
+		wireplumber
 		wl-clipboard
 		wlr-randr
+		wofi
 		woff2-font-awesome
+		wpa_supplicant
+		xdg-desktop-portal-gnome
 		xdg-desktop-portal-hyprland
+		xdg-user-dirs-gtk
+		xdg-utils
+		xorg-server
 		xorg-xhost
+		xorg-xinit
+		yelp
+		zram-generator
 		zsh
 	)
 
-	local -a amd_monitoring_pkgs=(
+	local -a amd_gpu_pkgs=(
+		amdgpu_top
 		amdsmi
 		rocm-smi-lib
 		vulkan-radeon
-		xf86-video-amdgpu
-		xf86-video-ati
 	)
 
 	pacman_install_existing_only "${repo_pkgs[@]}"
 	install_kernel_headers
 
-	if prompt_yes_no "Do you want to install AMD GPU monitoring tools"; then
-		echo "Installing AMD GPU monitoring tools..."
-		pacman_install_existing_only "${amd_monitoring_pkgs[@]}"
+	if prompt_yes_no "Do you want to install AMD GPU tools (Vulkan driver and monitoring)"; then
+		echo "Installing AMD GPU tools..."
+		pacman_install_existing_only "${amd_gpu_pkgs[@]}"
 	else
-		echo "Skipping AMD GPU monitoring tools."
+		echo "Skipping AMD GPU tools."
 	fi
 }
 
@@ -922,7 +1052,6 @@ stage_services() {
 	sudo systemctl enable --now docker
 	sudo systemctl enable --now cronie.service
 	sudo systemctl enable --now cups.socket
-	sudo systemctl enable --now reflector.timer
 
 	local ssh_enabled=0
 	if prompt_yes_no "Do you want to enable the SSH server"; then
@@ -932,7 +1061,9 @@ stage_services() {
 		echo "Leaving the SSH server disabled."
 	fi
 
-	sudo systemctl start clamav-freshclam-once.service
+	if ! sudo systemctl start clamav-freshclam-once.service; then
+		echo "⚠ Initial ClamAV database update failed; clamav-freshclam-once.timer will retry later." >&2
+	fi
 	sudo systemctl enable --now clamav-freshclam-once.timer
 
 	# Libvirt default network
@@ -940,9 +1071,14 @@ stage_services() {
 	sudo virsh net-start default || true
 
 	# Groups - log out and back in after this
-	sudo usermod -aG kvm "$ORIGINAL_USER" || true
-	sudo usermod -aG libvirt "$ORIGINAL_USER" || true
-	sudo usermod -aG docker "$ORIGINAL_USER" || true
+	local grp
+	for grp in kvm libvirt docker; do
+		if getent group "$grp" >/dev/null; then
+			sudo usermod -aG "$grp" "$ORIGINAL_USER"
+		else
+			echo "⚠ Group '$grp' does not exist; skipping usermod for $ORIGINAL_USER." >&2
+		fi
+	done
 
 	# Firewall
 	sudo ufw default deny incoming
@@ -950,8 +1086,11 @@ stage_services() {
 	if ((ssh_enabled)); then
 		sudo ufw limit 22/tcp
 	fi
-	# LocalSend uses this port for discovery and file transfers over TCP and UDP.
-	sudo ufw allow 53317
+	# LocalSend uses port 53317 (TCP/UDP) for LAN discovery and file transfers.
+	local lan_subnet
+	for lan_subnet in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fe80::/10 fc00::/7; do
+		sudo ufw allow from "$lan_subnet" to any port 53317 comment 'LocalSend'
+	done
 	sudo ufw enable
 	sudo systemctl enable --now ufw.service
 }
@@ -1006,7 +1145,7 @@ stage_flatpak() {
 		com.mongodb.Compass
 		org.onlyoffice.desktopeditors
 		com.github.PintaProject.Pinta
-		net.davidotek.pupgui2
+		com.vysp3r.ProtonPlus
 		com.rustdesk.RustDesk
 		com.spotify.Client
 		com.transmissionbt.Transmission
@@ -1150,12 +1289,35 @@ if ((start_index < 0)); then
 	exit 1
 fi
 
+sudo -v
+(
+	exec {progress_lock_fd}>&-
+	trap - ERR
+	set +Eeuo pipefail
+	sleep_pid=""
+	trap 'if [[ -n "$sleep_pid" ]]; then kill "$sleep_pid" 2>/dev/null || true; fi; exit 0' TERM INT
+	while kill -0 "$$" 2>/dev/null; do
+		sleep 60 &
+		sleep_pid="$!"
+		wait "$sleep_pid" 2>/dev/null || true
+		sleep_pid=""
+		kill -0 "$$" 2>/dev/null || exit 0
+		sudo -n -v 2>/dev/null || exit 0
+	done
+) </dev/null >/dev/null 2>&1 &
+sudo_keepalive_pid="$!"
+trap 'kill "$sudo_keepalive_pid" 2>/dev/null || true' EXIT
+
 save_checkpoint "$start_stage"
 for ((i = start_index; i < ${#INSTALL_STAGES[@]}; i++)); do
 	CURRENT_STAGE="${INSTALL_STAGES[i]}"
 	echo "--- Stage: $CURRENT_STAGE ---"
 	# Keep stage calls outside conditionals so errexit still stops on failures.
-	"stage_$CURRENT_STAGE"
+	# Close the lock FD in a subshell so background helpers cannot inherit it.
+	(
+		exec {progress_lock_fd}>&-
+		"stage_$CURRENT_STAGE"
+	)
 	save_checkpoint "${INSTALL_STAGES[i + 1]:-complete}"
 done
 CURRENT_STAGE=""
