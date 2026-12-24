@@ -260,7 +260,7 @@ hl.device({
 --  EQUALIZE WINDOWS  --
 --------------------------
 
--- Arrange tiled dwindle windows into columns or rows, optionally by weight.
+-- Resize existing dwindle columns (rows on portrait monitors), keeping their stacks.
 local function arrange_workspace(weights)
     local mon = hl.get_active_monitor()
     local workspace = hl.get_active_special_workspace() or hl.get_active_workspace()
@@ -275,7 +275,6 @@ local function arrange_workspace(weights)
     local vertical = monitor_height > monitor_width
     local axis = vertical and "y" or "x"
     local cross_axis = vertical and "x" or "y"
-    local direction = vertical and "d" or "r"
     local windows = hl.get_windows({
         workspace = workspace,
         floating = false
@@ -291,26 +290,49 @@ local function arrange_workspace(weights)
         end
     end
 
-    local n = #list
-    if weights ~= nil then
-        if n ~= #weights then
+    -- Snapshot both axes before floating anything. A column shares both edges.
+    table.sort(list, function(a, b)
+        return a.at[axis] < b.at[axis]
+    end)
+    local columns = {}
+    local total_size, total_weight = 0, 0
+    for _, w in ipairs(list) do
+        local at, size = w.at, w.size
+        local start, edge = at[axis], at[axis] + size[axis]
+        local column = columns[#columns]
+        if not column or start >= column.edge - 1 then
+            local weight = weights and weights[#columns + 1] or 1
+            column = {start = start, edge = edge, weight = weight, stack = {}}
+            table.insert(columns, column)
+            total_size = total_size + size[axis]
+            total_weight = total_weight + weight
+        elseif math.abs(start - column.start) > 1 or math.abs(edge - column.edge) > 1 then
+            -- A tile spans only part of another column. Leave this layout intact.
             return
         end
-    elseif n < 3 or n % 2 == 0 then
+        table.insert(column.stack, {window = w, edge = at[cross_axis] + size[cross_axis]})
+    end
+
+    if #columns < 2 or (weights and #columns ~= #weights) then
         return
     end
-    table.sort(list, function(a, b)
-        if a.at[axis] ~= b.at[axis] then
-            return a.at[axis] < b.at[axis]
-        end
-        return a.at[cross_axis] < b.at[cross_axis]
-    end)
 
-    local cumulative_weight = {
-        [0] = 0
-    }
-    for i = 1, n do
-        cumulative_weight[i] = cumulative_weight[i - 1] + (weights and weights[i] or 1)
+    -- Shift each divider by the cumulative width change, leaving gaps in place.
+    local used_size, used_weight = 0, 0
+    local changed = false
+    for _, column in ipairs(columns) do
+        table.sort(column.stack, function(a, b)
+            return a.edge < b.edge
+        end)
+        column.window = column.stack[1].window
+        used_size = used_size + (column.edge - column.start)
+        used_weight = used_weight + column.weight
+        local shift = math.floor(total_size * used_weight / total_weight + 0.5) - used_size
+        column.edge = column.edge + shift
+        changed = changed or shift ~= 0
+    end
+    if not changed then
+        return
     end
 
     local prev = hl.get_active_window()
@@ -320,21 +342,61 @@ local function arrange_workspace(weights)
             window = w
         }))
     end
-    local function split_ratio(w, ratio)
-        focus(w)
+    local function split_ratio(ratio)
         hl.dispatch(hl.dsp.layout(string.format("splitratio %.9f exact", ratio)))
     end
-    local function fit_size(w, target)
+    local function fit_size(w, dim, target)
         -- Sample live goal sizes to account for gaps, borders and reserved space.
-        split_ratio(w, 1)
-        local half_size = w.size[axis]
-        split_ratio(w, 0.5)
-        local slope = (half_size - w.size[axis]) / 0.5
-        if math.abs(slope) < 1 then
-            split_ratio(w, 1)
+        focus(w)
+        split_ratio(1)
+        local half_size = w.size[dim]
+        if half_size == target then
             return
         end
-        split_ratio(w, 1 + (target - half_size) / slope)
+        split_ratio(0.5)
+        local slope = (half_size - w.size[dim]) / 0.5
+        if math.abs(slope) < 1 then
+            split_ratio(1)
+            return
+        end
+        -- Allow for pixel rounding. Halve the step if we overshoot.
+        local ratio, delta = 1, target - half_size
+        for _ = 1, 4 do
+            ratio = ratio + delta / slope
+            split_ratio(ratio)
+            local remaining = target - w.size[dim]
+            if remaining == 0 then
+                return
+            end
+            if remaining * delta < 0 then
+                slope = slope * 2
+            end
+            delta = remaining
+        end
+    end
+
+    -- Split nearest the midpoint to avoid extreme ratios in uneven stacks.
+    local function arrange(items, dim, first, last)
+        if first >= last then
+            return
+        end
+        local w = items[first].window
+        local midpoint = w.at[dim] + w.size[dim] / 2
+        local cut = first
+        for i = first + 1, last - 1 do
+            if math.abs(items[i].edge - midpoint) < math.abs(items[cut].edge - midpoint) then
+                cut = i
+            end
+        end
+        focus(w)
+        hl.dispatch(hl.dsp.layout(dim == "x" and "preselect r" or "preselect d"))
+        hl.dispatch(hl.dsp.window.float({
+            window = items[cut + 1].window,
+            action = "disable"
+        }))
+        fit_size(w, dim, items[cut].edge - w.at[dim])
+        arrange(items, dim, first, cut)
+        arrange(items, dim, cut + 1, last)
     end
 
     local ok, err = pcall(function()
@@ -343,49 +405,26 @@ local function arrange_workspace(weights)
                 use_active_for_splits = true
             }
         })
-        -- Retile only these windows; preselection forces every split onto one axis.
-        for i = 1, n do
+        -- Build columns with one window each, then restore their original dividers.
+        for i = 1, #list do
             hl.dispatch(hl.dsp.window.float({
                 window = list[i],
                 action = "enable"
             }))
         end
         hl.dispatch(hl.dsp.window.float({
-            window = list[1],
+            window = columns[1].window,
             action = "disable"
         }))
-        local full_size = list[1].size[axis]
-        local gap_cost, unit_size
-        local function arrange(first, last)
-            local count = last - first + 1
-            if count < 2 then
-                return
-            end
-            local middle = first + math.floor(count / 2)
-            local left_count = middle - first
-            focus(list[first])
-            hl.dispatch(hl.dsp.layout("preselect " .. direction))
-            hl.dispatch(hl.dsp.window.float({
-                window = list[middle],
-                action = "disable"
-            }))
-            if gap_cost == nil then
-                -- Every added divider consumes this much client space.
-                gap_cost = full_size - list[first].size[axis] - list[middle].size[axis]
-                unit_size = (full_size - (n - 1) * gap_cost) / cumulative_weight[n]
-            end
-            -- A subtree's placeholder includes the space its future dividers need.
-            local left_weight = cumulative_weight[middle - 1] - cumulative_weight[first - 1]
-            fit_size(list[first], left_weight * unit_size + (left_count - 1) * gap_cost)
-            arrange(first, middle - 1)
-            arrange(middle, last)
+        arrange(columns, axis, 1, #columns)
+        for _, column in ipairs(columns) do
+            arrange(column.stack, cross_axis, 1, #column.stack)
         end
-        arrange(1, n)
     end)
 
     -- Also clean up after a Lua error so no temporarily floated windows are stranded.
     hl.dispatch(hl.dsp.layout("preselect none"))
-    for i = 1, n do
+    for i = 1, #list do
         if list[i].floating then
             hl.dispatch(hl.dsp.window.float({
                 window = list[i],
@@ -406,12 +445,12 @@ local function arrange_workspace(weights)
     end
 end
 
--- Arrange any odd number of tiled windows into equal columns or rows.
+-- Equalize all columns, regardless of window count.
 local function equalize_workspace()
     arrange_workspace()
 end
 
--- With exactly three tiled windows, give the middle one half the client space.
+-- With exactly three columns, give the middle one half the client space.
 local function center_workspace()
     arrange_workspace({1, 2, 1})
 end

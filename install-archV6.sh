@@ -997,7 +997,6 @@ stage_flatpak() {
 		org.blender.Blender
 		com.usebruno.Bruno
 		com.discordapp.Discord
-		io.github.shiftey.Desktop
 		org.gimp.GIMP
 		com.google.Chrome
 		fr.handbrake.ghb
