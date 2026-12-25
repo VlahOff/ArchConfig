@@ -15,10 +15,10 @@
     "modules-right": [
         "cpu",
         "memory",
-        "disk#4",
-        "disk",
-        "disk#2",
-        "disk#3",
+        "disk#root",
+        "disk#home",
+        "disk#hyprdrive",
+        "disk#hyprssd",
         "pulseaudio",
         "hyprland/language",
         "idle_inhibitor",
@@ -40,26 +40,18 @@
             "9": "IX",
             "10": "X"
         },
-        "on-click": "activate",
-        "on-scroll-up": "hyprctl dispatch 'hl.dsp.focus({ workspace = \"e+1\" })'",
-        "on-scroll-down": "hyprctl dispatch 'hl.dsp.focus({ workspace = \"e-1\" })'",
+        "on-scroll-up": "hyprctl dispatch 'hl.dsp.focus({ workspace = \"e-1\" })'",
+        "on-scroll-down": "hyprctl dispatch 'hl.dsp.focus({ workspace = \"e+1\" })'",
         "all-outputs": true
     },
     "hyprland/window": {
         "max-length": 80,
         "separate-outputs": false
     },
-    "keyboard-state": {
-        "numlock": false,
-        "capslock": false,
-        "format": "{name} {icon}",
-        "format-icons": {
-            "locked": "",
-            "unlocked": ""
-        }
-    },
     "hyprland/language": {
-        "format": "{short} {variant}"
+        "format": "{}",
+        "format-en": "us",
+        "format-bg-phonetic": "bg phonetic"
     },
     "idle_inhibitor": {
         "format": "{icon}",
@@ -105,20 +97,12 @@
         "tooltip": true,
         "tooltip-format": "RAM: {used:0.1f}GiB used / {total:0.1f}GiB total\nAvailable: {avail:0.1f}GiB\nSwap: {swapUsed:0.1f}GiB / {swapTotal:0.1f}GiB"
     },
-    "network": {
-        "format-wifi": "{essid} ({signalStrength}%) ",
-        "format-ethernet": " {ifname}",
-        "tooltip-format": " {ifname} via {gwaddr}",
-        "format-linked": " {ifname} (No IP)",
-        "format-disconnected": "Disconnected ⚠ {ifname}",
-        "format-alt": " {ifname}: {ipaddr}/{cidr}"
-    },
     "pulseaudio": {
         "scroll-step": 5, // %, can be a float
-        "format": " {volume}%",
+        "format": "{icon} {volume}% {format_source}",
         "format-bluetooth": " {icon} {volume}% {format_source}",
-        "format-bluetooth-muted": "  {icon} {format_source}",
-        "format-muted": "󰓄  {format_source}",
+        "format-bluetooth-muted": "  {format_source}",
+        "format-muted": " {format_source}",
         "format-source": " {volume}%",
         "format-source-muted": "",
         "format-icons": {
@@ -137,37 +121,46 @@
         "on-click": "flatpak run org.pulseaudio.pavucontrol",
         "on-click-right": "kitty --class pw-top pw-top"
     },
-    "disk": {
-        "interval": 30,
-        "format": " /home {percentage_used}%",
-        "tooltip-format": "{used} used ({percentage_used}%) · {free} available",
-        "path": "/home"
-    },
-    "disk#2": {
-        "interval": 30,
-        "format": " /HyprDrive {percentage_used}%",
-        "tooltip-format": "{used} used ({percentage_used}%) · {free} available",
-        "path": "/mnt/HyprDrive"
-    },
-    "disk#3": {
-        "interval": 30,
-        "format": " /HyprSSD {percentage_used}%",
-        "tooltip-format": "{used} used ({percentage_used}%) · {free} available",
-        "path": "/mnt/HyprSSD"
-    },
-    "disk#4": {
+    "disk#root": {
         "interval": 30,
         "format": " / {percentage_used}%",
         "tooltip-format": "{used} used ({percentage_used}%) · {free} available",
-        "path": "/"
+        "paths": [
+            "/"
+        ]
+    },
+    "disk#home": {
+        "interval": 30,
+        "format": " /home {percentage_used}%",
+        "tooltip-format": "{used} used ({percentage_used}%) · {free} available",
+        "paths": [
+            "/home"
+        ]
+    },
+    "disk#hyprdrive": {
+        "interval": 30,
+        "format": " /HyprDrive {percentage_used}%",
+        "tooltip-format": "{used} used ({percentage_used}%) · {free} available",
+        "paths": [
+            "/mnt/HyprDrive"
+        ]
+    },
+    "disk#hyprssd": {
+        "interval": 30,
+        "format": " /HyprSSD {percentage_used}%",
+        "tooltip-format": "{used} used ({percentage_used}%) · {free} available",
+        "paths": [
+            "/mnt/HyprSSD"
+        ]
     },
     "custom/wlogout": {
         "format": "",
+        "tooltip-format": "Power menu",
         "on-click": "~/.config/wlogout/launch.py"
     },
     "custom/dualsense-battery": {
         "exec": "~/.config/waybar/scripts/dualsense-battery.sh",
-        "exec-if": "find /sys/class/power_supply -maxdepth 1 -name 'ps-controller-battery-*' -print -quit | grep -q .",
+        "exec-if": "set -- /sys/class/power_supply/ps-controller-battery-*; [ -e \"$1\" ]",
         "return-type": "json",
         "interval": 10,
         "format": "{}",

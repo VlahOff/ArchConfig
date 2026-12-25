@@ -680,6 +680,12 @@ hl.window_rule({
 })
 hl.window_rule({
     match = {
+        class = "^pw-top$"
+    },
+    float = true
+})
+hl.window_rule({
+    match = {
         title = "^YouTube Music$"
     },
     tile = true
