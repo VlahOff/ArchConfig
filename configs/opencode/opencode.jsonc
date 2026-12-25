@@ -5,15 +5,15 @@
   "default_agent": "developer",
   "agents": {
     "build": {
-      "disabled": true
+      "disabled": false
     },
     "plan": {
-      "disabled": true
+      "disabled": false
     }
   },
   // Subagent nesting and local-only provider policy
   "experimental": {
-    "subagent_depth": 1,
+    "subagent_depth": 3,
     "policies": [
       {
         "action": "provider.use",
@@ -158,7 +158,7 @@
         "magnitude-muse-glimmer-1.5-30b-iq3xxs": {
           "name": "Magnitude-Muse-Glimmer-1.5-30B-IQ3_XXS",
           "limit": {
-            "context": 262144,
+            "context": 786432,
             "output": 32768
           },
           "capabilities": {
