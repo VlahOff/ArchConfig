@@ -8,7 +8,6 @@
 }
 
 window#waybar {
-  background: transparent;
   background-color: rgba(0, 0, 0, 0.556);
   color: #ffffff;
   transition-property: background-color;
@@ -32,7 +31,7 @@ window#waybar.hidden {
 }
 
 #window {
-  margin: 2;
+  margin: 2px;
   /* background-color: rgba(23, 29, 37, 0.6); */
   color: #ffffff;
   font-size: 14px;
@@ -64,7 +63,7 @@ button:hover {
   border-top: 2px solid #c96400;
 }
 
-#workspaces button.focused {
+#workspaces button.active {
   /*    box-shadow: inset 0 -2px #c9545d; */
   background-color: rgba(155, 78, 1, 0.6);
   /* color: #845EC2; */
@@ -79,27 +78,16 @@ button:hover {
   border-top: 2px solid #ff8000;
 }
 
-#mode {
-  background-color: #647d6b;
-  border-bottom: 3px solid #ffffff;
-}
-
 #clock,
 #battery,
+#custom-power-profile,
+#custom-dualsense-battery,
 #cpu,
 #memory,
 #disk,
-#temperature,
-#backlight,
-#network,
 #pulseaudio,
-#wireplumber,
-#custom-media,
 #tray,
-#mode,
 #idle_inhibitor,
-#scratchpad,
-#mpd,
 #custom-wlogout,
 #language {
   margin: 2px;
@@ -111,7 +99,7 @@ button:hover {
 
 /* If workspaces is the leftmost module, omit left margin */
 .modules-left > widget:first-child > #workspaces {
-  margin-left: 2px;
+  margin-left: 0;
 }
 
 /* If workspaces is the rightmost module, omit right margin */
@@ -128,14 +116,6 @@ label:focus {
   background-color: #000000;
 }
 
-#network.disconnected {
-  background-color: #f53c3c;
-}
-
-#temperature.critical {
-  background-color: #eb4d4b;
-}
-
 #idle_inhibitor.activated {
   background-color: #7a7c7e;
   color: #2d3436;
@@ -150,28 +130,11 @@ label:focus {
   background-color: #eb4d4b;
 }
 
-/*
-window#waybar.solo {
-background-color: #FFFFFF;
-}
-
-window#waybar.termite {
-background-color: #3F3F3F;
-}
-
-window#waybar.chromium {
-background-color: #000000;
-border: none;
-}
-
-#battery icon {
-  color: red;
-}
-
 #battery.charging,
-#battery.plugged {
+#battery.plugged,
+#custom-dualsense-battery.charging {
   color: #ffffff;
-  background-color: #26A65B;
+  background-color: #26a65b;
 }
 
 @keyframes blink {
@@ -181,17 +144,14 @@ border: none;
   }
 }
 
-#battery.warning:not(.charging) {
-  background-color: #f53c3c;
+#battery.warning:not(.charging),
+#custom-dualsense-battery.warning {
+  background-color: #c96400;
   color: #ffffff;
-  animation-name: blink;
-  animation-duration: 0.5s;
-  animation-timing-function: linear;
-  animation-iteration-count: infinite;
-  animation-direction: alternate;
 }
 
-#battery.critical:not(.charging) {
+#battery.critical:not(.charging),
+#custom-dualsense-battery.critical {
   background-color: #f53c3c;
   color: #ffffff;
   animation-name: blink;
@@ -200,4 +160,3 @@ border: none;
   animation-iteration-count: infinite;
   animation-direction: alternate;
 }
-*/

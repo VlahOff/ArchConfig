@@ -91,15 +91,13 @@
         },
         "actions": {
             "on-click-right": "mode",
-            "on-scroll-up": "tz_up",
-            "on-scroll-down": "tz_down",
             "on-scroll-up": "shift_up",
             "on-scroll-down": "shift_down"
         }
     },
     "cpu": {
         "format": " {usage}%",
-        "interval": 3,
+        "interval": 3
     },
     "memory": {
         "format": " {}%",
@@ -137,7 +135,7 @@
             ]
         },
         "on-click": "flatpak run org.pulseaudio.pavucontrol",
-        "on-click-right": "foot -a pw-top pw-top"
+        "on-click-right": "kitty --class pw-top pw-top"
     },
     "disk": {
         "interval": 30,
