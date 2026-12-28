@@ -51,7 +51,7 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("wl-paste -t text --watch clipman store --no-persist")
     hl.exec_cmd("blueman-applet")
     -- hl.exec_cmd("zsh -ic 'cd /home/vlahoff/Code/llama-cpp-dashboard && npm start'")
-    hl.exec_cmd("/home/vlahoff/AppImages/LlamaCtrl-0.16.1.AppImage --hidden")
+    hl.exec_cmd("/home/vlahoff/AppImages/LlamaCtrl-0.16.3.AppImage --hidden")
 end)
 
 -- Preserve old `exec =` behavior: restart Waybar after config reloads too.
@@ -470,6 +470,24 @@ local function center_workspace()
     arrange_workspace({1, 2, 1})
 end
 
+-- Move the active numbered workspace (and all its windows/splits) to an unused ID.
+local function move_workspace_to(target_id)
+    if hl.get_active_special_workspace() ~= nil then
+        return
+    end
+    local source = hl.get_active_workspace()
+    if source == nil or source.special or source.id == nil or source.id <= 0 or source.id == target_id or source.is_empty then
+        return
+    end
+    if hl.get_workspace(target_id) ~= nil then
+        return
+    end
+    hl.dispatch(hl.dsp.workspace.change_id({
+        workspace = source.id,
+        id = target_id
+    }))
+end
+
 ------------------
 --  KEYBINDINGS --
 ------------------
@@ -549,7 +567,8 @@ hl.bind(mainMod .. " + SHIFT + down", hl.dsp.window.resize({
     repeating = true
 })
 
--- Switch workspaces with mainMod + [0-9], and move windows with SHIFT.
+-- Switch workspaces with mainMod + [0-9], move active window with SHIFT,
+-- and transfer the active workspace to an unused ID with ALT.
 for i = 1, 10 do
     local key = tostring(i % 10) -- 10 maps to key 0
     hl.bind(mainMod .. " + " .. key, hl.dsp.focus({
@@ -558,6 +577,9 @@ for i = 1, 10 do
     hl.bind(mainMod .. " + SHIFT + " .. key, hl.dsp.window.move({
         workspace = i
     }))
+    hl.bind(mainMod .. " + ALT + " .. key, function()
+        move_workspace_to(i)
+    end)
 end
 
 -- Swap windows
