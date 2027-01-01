@@ -50,8 +50,7 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("nm-applet")
     hl.exec_cmd("wl-paste -t text --watch clipman store --no-persist")
     hl.exec_cmd("blueman-applet")
-    -- hl.exec_cmd("zsh -ic 'cd /home/vlahoff/Code/llama-cpp-dashboard && npm start'")
-    hl.exec_cmd("/home/vlahoff/AppImages/LlamaCtrl-0.16.3.AppImage --hidden")
+    hl.exec_cmd("/home/vlahoff/AppImages/llamactrl.appimage --hidden")
 end)
 
 -- Preserve old `exec =` behavior: restart Waybar after config reloads too.
