@@ -158,7 +158,7 @@
         "magnitude-muse-glimmer-1.5-30b-iq3xxs": {
           "name": "Magnitude-Muse-Glimmer-1.5-30B-IQ3_XXS",
           "limit": {
-            "context": 786432,
+            "context": 262144,
             "output": 32768
           },
           "capabilities": {
@@ -237,6 +237,74 @@
         },
         "nemochonk-nano-95b-a7b-iq3xxs": {
           "name": "NemoChonk-Nano-95B-A7B-Preview-UD-IQ3_XXS",
+          "limit": {
+            "context": 131072,
+            "output": 32768
+          },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "compatibility": {
+            "reasoningField": "reasoning_content"
+          },
+          "settings": {
+            "reasoningEffort": "high"
+          },
+          "body": {
+            "parallel_tool_calls": false,
+            "reasoning_effort": "high",
+            "chat_template_kwargs": {
+              "reasoning_effort": "high"
+            }
+          },
+          "variants": [
+            {
+              "id": "low",
+              "settings": {
+                "reasoningEffort": "low"
+              },
+              "body": {
+                "reasoning_effort": "low",
+                "chat_template_kwargs": {
+                  "reasoning_effort": "low"
+                }
+              }
+            },
+            {
+              "id": "high",
+              "settings": {
+                "reasoningEffort": "high"
+              },
+              "body": {
+                "reasoning_effort": "high",
+                "chat_template_kwargs": {
+                  "reasoning_effort": "high"
+                }
+              }
+            },
+            {
+              "id": "max",
+              "settings": {
+                "reasoningEffort": "max"
+              },
+              "body": {
+                "reasoning_effort": "max",
+                "chat_template_kwargs": {
+                  "reasoning_effort": "max"
+                }
+              }
+            }
+          ]
+        },
+        "ista-nemochonk-nano-95b-a7b-iq3s": {
+          "name": "ISTA-NemoChonk-Nano-95B-A7B-Preview-GSQ-RCO-IQ3_S",
           "limit": {
             "context": 131072,
             "output": 32768
